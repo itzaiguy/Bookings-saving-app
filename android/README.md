@@ -1,20 +1,24 @@
-# Palmstay for Android
+# Native Android app
 
-The Android host serves the compiled React app from the APK at a fixed HTTPS origin inside Android System WebView. It has no network permission. The app stores bookings in IndexedDB and uses Android's document picker, clipboard and print service. The browser service worker is disabled in the APK. A new build supplies all updated pages and images.
+The Android package contains Java, two static Manrope weights instantiated from the variable font, the room photos, launcher icon and third-party notices. It has no WebView, JavaScript bundle, server or network dependency. The browser edition at the project root is built independently.
+
+- **MainActivity.java** handles the booking workflow, rate editing and Android document picker.
+- **Screen.java** builds native layouts and dialogs. **Receipt.java** creates a PDF for the Android print service.
+- **Hotel.java** defines availability and pricing. Amounts use whole rupees or integer US cents. **Json.java** validates imports, including version 1 exports and historical quote arithmetic.
+- **Storage.java** syncs a temporary file before atomically replacing `files/palmstay.json`. It then updates two SQLite recovery snapshots in one transaction. Database rows are chunked to avoid cursor limits. If mirroring fails, the JSON remains the primary copy and the app reports a warning. All disk operations run on a serial executor.
 
 ## Build
 
-Use Linux with Node.js 24, JDK 17 or 21, zip, unzip, Android SDK Platform 36 and Build Tools 35.0.0. Run these commands in the repository root. Use your private signing key with alias **palmstay** and a password file readable only by the build user. Use the same password for the keystore and key.
+Use Linux with JDK 21, zip, unzip, Android SDK Platform 36 and Build Tools 35.0.0. Run from the repository root with a private keystore containing alias **palmstay**. Use the same password for the keystore and key.
 
 ~~~sh
-npm ci
 export ANDROID_HOME="$HOME/Android/Sdk"
 export PALMSTAY_KEYSTORE="$HOME/.palmstay-signing/palmstay.p12"
 export PALMSTAY_PASS_FILE="$HOME/.palmstay-signing/pass"
 ./android/build.sh
 ~~~
 
-The script builds the website, compiles the Java host, packages both, aligns and signs the APK, verifies its signature and writes **android/build/Palmstay.apk**. It never generates or replaces a signing key.
+The build script links the Android resources and media, compiles the native app, aligns and signs the APK and checks the signature. Output is **android/build/Palmstay.apk**.
 
 For a separate installation with a new signing identity, generate your own key before building. Keep the password and key private and back them up securely. A new signer cannot update an installation made with a different key.
 
@@ -32,18 +36,10 @@ For a separate installation with a new signing identity, generate your own key b
 )
 ~~~
 
-For updates, increment **versionCode** and change **versionName** in AndroidManifest.xml. Preserve the application ID, signing identity, WebView origin and storage migration path.
+For updates, increment **versionCode** and update **versionName** in AndroidManifest.xml. Keep the same signing key and package ID. Version 1 users must export a JSON backup before updating. See the [upgrade instructions](../README.md).
 
 ## Verify
 
-Run these checks after building. Install Chromium with **npx playwright install chromium** if needed.
+After building, run **python3 android/test.py** with Python 3.11 or later and curl. The first run downloads pinned Robolectric, Android runtime and test libraries into the ignored build folder. The runner checks SHA-256 digests and runs JUnit with local dependencies. The test runtime loads resources from the APK and runs the Java source compiled for the test JVM. It saves screen captures under **android/build/**.
 
-~~~sh
-npm test
-npx playwright test
-node android/check.mjs
-~~~
-
-The last check reads the assets inside the APK and exercises the mobile UI in Chromium with simulated Android callbacks. It tests quote copying and printing calls, offline assets, local persistence and a backup round trip.
-
-On a test Android device with USB debugging enabled, use **adb install -r android/build/Palmstay.apk**. Test in airplane mode, create a sample booking, force stop and reopen, then confirm it persists. Verify the file picker, backup and restore, print dialog, clipboard, keyboard, Back gesture and display insets on the intended device. Use disposable data when testing restore.
+Test on a separate Android device using **adb install -r android/build/Palmstay.apk**. At minimum, check the version 1 export and import, offline startup, two currencies, restart persistence, native print and file pickers, keyboard, Back and rotation. Use disposable test bookings for recovery checks.

@@ -1,4 +1,3 @@
-import { device, saveBackup } from './device'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   backup,
@@ -292,7 +291,12 @@ function Backups({
   function download() {
     setError('')
     try {
-      saveBackup(backup(state), `palmstay-${today()}.json`)
+      const url = URL.createObjectURL(new Blob([backup(state)], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.download = `palmstay-${today()}.json`
+      link.href = url
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000)
     } catch (e) {
       setError(errorText(e))
     }
@@ -333,11 +337,10 @@ function Backups({
       <h2>Data & backups</h2>
       <div className="rs-local">
         <div>
-          <strong>Stored in this {device ? 'app' : 'browser'}</strong>
+          <strong>Stored in this browser</strong>
           <p>
-            {device
-              ? 'Uninstalling or clearing app data removes your bookings and rates. Save a backup first.'
-              : 'Clearing site data removes your bookings and rates. Download a backup before switching devices or browsers.'}
+            Clearing site data removes your bookings and rates. Download a backup before switching devices
+            or browsers.
           </p>
         </div>
       </div>

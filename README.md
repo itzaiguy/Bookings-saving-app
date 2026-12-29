@@ -1,12 +1,32 @@
 # Palmstay
 
-A local front desk app for quoting stays and managing hotel reservations in Sri Lankan rupees.
+Palmstay is an offline hotel front desk app for Android 9 or later. It quotes stays, tracks reservations and manages room availability. The native Android app supports LKR and USD. It uses Android views and does not require a browser, web server or internet connection.
 
-## Android
+## Upgrade from Android 1.0
 
-Install the signed Palmstay APK on Android 9 or later with an up-to-date Android System WebView. The app runs offline and requests no Android permissions. Bookings live in the app's private WebView storage. Clearing app data or uninstalling the app removes them.
+1. **Before installing version 2**, open version 1 and use **Settings → Download backup**. Store the JSON file somewhere private outside the app. Check that the file exists.
+2. Install the signed version 2 APK as an update. Keep version 1 installed until Android completes the update.
+3. Choose the file at first launch or use **Settings → Restore backup**. Check the property name and booking count before you replace the current data. Version 1 amounts import as LKR. Compare the saved totals with the original and retain the original export.
 
-Use **Settings → Download backup** to save a private JSON copy through the system file picker. Use **Restore backup** to import a file from another installation or the browser version. Restoring replaces the current records. Keep the same package name and signing key for in-place updates. See [Android builds and verification](android/README.md) for developer instructions.
+Version 2 cannot read version 1's browser storage directly. If you have already updated and have no backup, keep the app installed and preserve its data. Do not clear storage. Version 2 exports require version 2 or later.
+
+## Currency and rates
+
+Prices start with sample LKR values. Verify your prices in **Rate chart → Edit rates**. To set up USD, tap **USD** in the calculator. Enter the hotel's own LKR amount per USD for a one-time conversion or enter separate USD rates. Each item rounds to the nearest cent, with half cents rounded up. The two tables remain independent. There is no live exchange feed. **Settings → Edit** sets the default currency.
+
+Bookings in both currencies use the same room inventory. Existing reservations retain the currency and exact quoted amounts when you edit contact details or change status. Changes to dates, occupancy, room, meal plan, extra bed or currency recalculate the stay using the current table.
+
+## Local storage and recovery
+
+The app saves a complete JSON file in app-private storage. It also keeps the latest and previous snapshots in private SQLite storage. If the main file goes missing or fails validation the app tries the local copies. Use **Settings → Recover previous save** to review the previous booking count and roll back one saved change. A previous copy may still contain a deleted booking.
+
+**Export backups regularly.** Both internal copies disappear if you clear data, uninstall the app or lose the phone. Use **Settings → Export backup** and store the JSON somewhere secure outside the app, preferably on another device. Manual restore replaces existing data. Exports include guest details in plain text. Protect the device with a screen lock. Do not store card or ID numbers. There is no cloud sync or separate app password.
+
+See [Android build and test instructions](android/README.md) for the source layout and verification steps.
+
+# Optional desktop browser edition
+
+The original browser app is separate. It supports LKR and stores data in the browser. Its version 1 exports can be imported into Android. The instructions below apply to this edition.
 
 ## Starting from the GitHub source
 

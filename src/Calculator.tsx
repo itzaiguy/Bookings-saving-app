@@ -1,4 +1,3 @@
-import { device, printQuote } from './device'
 import { useState, useRef, useMemo, type FormEvent } from 'react'
 import { ChevronRight, ChevronLeft, Minus, ChevronUp, Plus } from 'lucide-react'
 import {
@@ -163,8 +162,7 @@ export function CopyQuote({ text, notify }: { text: string; notify: Props['notif
         aria-label="Copy quote"
         onClick={async () => {
           try {
-            if (device) device.copyQuote(text)
-            else await navigator.clipboard.writeText(text)
+            await navigator.clipboard.writeText(text)
             notify('Quote copied')
           } catch {
             setFallback(true)
@@ -252,8 +250,8 @@ function Book({
           <b>{price(q.total)}</b>
         </div>
         <small>
-          {state.settings.sampleRates ? 'Sample rates in use. ' : ''}Guest data stays in this{' '}
-          {device ? 'app' : 'browser'}. Use a trusted device.
+          {state.settings.sampleRates ? 'Sample rates in use. ' : ''}Guest data is saved only in this
+          browser. Use a trusted device.
         </small>
         {error && (
           <p className="error" role="alert">
@@ -576,7 +574,7 @@ export default function Calculator({
             {!soldOut && (
               <div className="dialog-actions">
                 <CopyQuote text={text} notify={notify} />
-                <button className="btn" onClick={printQuote}>
+                <button className="btn" onClick={() => window.print()}>
                   Print
                 </button>
               </div>

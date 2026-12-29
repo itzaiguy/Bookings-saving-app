@@ -1,4 +1,3 @@
-import { device } from './device'
 import { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Settings as Gear, Check } from 'lucide-react'
@@ -184,5 +183,5 @@ function App() {
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)
-if (!device && import.meta.env.PROD && 'serviceWorker' in navigator)
+if (import.meta.env.PROD && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js').catch(() => console.warn('Offline cache unavailable'))
