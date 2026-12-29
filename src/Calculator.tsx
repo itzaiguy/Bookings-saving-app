@@ -1,3 +1,4 @@
+import { device, printQuote } from './device'
 import { useState, useRef, useMemo, type FormEvent } from 'react'
 import { ChevronRight, ChevronLeft, Minus, ChevronUp, Plus } from 'lucide-react'
 import {
@@ -69,14 +70,14 @@ function RateLines({ q, s }: { q: Quote; s: Stay }) {
     <div className="cost">
       <div>
         <span>Room rate × {nights}</span>
-        <strong>{price(q.room * q.nights)}</strong>
+        <strong>{price(q.room * q.nights, q.currency)}</strong>
       </div>
       {!!q.paidChildren && (
         <div>
           <span>
             {count(q.paidChildren, 'child')} × {nights}
           </span>
-          <strong>{price(q.children * q.nights)}</strong>
+          <strong>{price(q.children * q.nights, q.currency)}</strong>
         </div>
       )}
       {!!q.freeChildren && (
@@ -89,7 +90,7 @@ function RateLines({ q, s }: { q: Quote; s: Stay }) {
       {s.extraBed && (
         <div>
           <span>Extra bed × {nights}</span>
-          <strong>{price(q.bed * q.nights)}</strong>
+          <strong>{price(q.bed * q.nights, q.currency)}</strong>
         </div>
       )}
     </div>
@@ -101,7 +102,10 @@ export function Breakdown({ s, q }: { s: Stay; q: Quote }) {
       <div className="details">
         <div>
           <span>Room type</span>
-          <strong>{s.room}</strong>
+          <strong>
+            {s.room}
+            {'roomNumber' in s && s.roomNumber ? ' #' + s.roomNumber : ''}
+          </strong>
         </div>
         <div>
           <span>Meal plan</span>
@@ -125,9 +129,7 @@ export function Breakdown({ s, q }: { s: Stay; q: Quote }) {
       <RateLines q={q} s={s} />
       <div className="spread total" aria-live="polite">
         <strong>Total</strong>
-        <span>
-          <small>LKR</small> {q.total.toLocaleString('en-US')}
-        </span>
+        <span>{price(q.total, q.currency)}</span>
       </div>
     </>
   )
@@ -136,18 +138,24 @@ export function quoteText(hotel: string, s: Stay, q: Quote) {
   return [
     hotel,
     shortDate(s.checkIn) + ' – ' + shortDate(s.checkOut) + ' · ' + count(q.nights, 'night'),
-    s.room + ' · ' + planNames[s.plan] + ' (' + meals[s.plan] + ')',
+    s.room +
+      ('roomNumber' in s && s.roomNumber ? ' #' + s.roomNumber : '') +
+      ' · ' +
+      planNames[s.plan] +
+      ' (' +
+      meals[s.plan] +
+      ')',
     guests(s) + (s.ages.length ? ' · Ages ' + s.ages.join(', ') : ''),
     'Room for ' +
       count(q.adults, 'adult') +
       ' × ' +
       count(q.nights, 'night') +
       ' — ' +
-      price(q.room * q.nights),
-    q.paidChildren && count(q.paidChildren, 'child') + ' — ' + price(q.children * q.nights),
+      price(q.room * q.nights, q.currency),
+    q.paidChildren && count(q.paidChildren, 'child') + ' — ' + price(q.children * q.nights, q.currency),
     q.freeChildren && count(q.freeChildren, 'child') + ' — Free',
-    s.extraBed && 'Extra bed — ' + price(q.bed * q.nights),
-    'Total — ' + price(q.total),
+    s.extraBed && 'Extra bed — ' + price(q.bed * q.nights, q.currency),
+    'Total — ' + price(q.total, q.currency),
   ]
     .filter(Boolean)
     .join('\n')
@@ -162,7 +170,8 @@ export function CopyQuote({ text, notify }: { text: string; notify: Props['notif
         aria-label="Copy quote"
         onClick={async () => {
           try {
-            await navigator.clipboard.writeText(text)
+            if (device) device.copyQuote(text)
+            else await navigator.clipboard.writeText(text)
             notify('Quote copied')
           } catch {
             setFallback(true)
@@ -208,6 +217,7 @@ function Book({
       ...s,
       name: String(data.get('name')),
       phone: String(data.get('phone')),
+      roomNumber: String(data.get('roomNumber')),
       notes: String(data.get('notes')),
       status: editing?.status ?? 'confirmed',
     }
@@ -237,22 +247,34 @@ function Book({
             placeholder="Full name"
           />
         </label>
-        <label>
-          Phone number <small>(optional)</small>
-          <input name="phone" type="tel" maxLength={50} autoComplete="off" defaultValue={editing?.phone} />
-        </label>
+        <div className="guest-fields">
+          <label>
+            Phone number <small>(optional)</small>
+            <input
+              name="phone"
+              type="tel"
+              maxLength={50}
+              autoComplete="off"
+              defaultValue={editing?.phone}
+            />
+          </label>
+          <label>
+            Room no. <small>(optional)</small>
+            <input name="roomNumber" maxLength={24} autoComplete="off" defaultValue={editing?.roomNumber} />
+          </label>
+        </div>
         <label>
           Notes <small>(optional)</small>
           <textarea name="notes" rows={2} maxLength={2000} defaultValue={editing?.notes} />
         </label>
         <div className="spread">
           <strong>{editing ? statusNames[editing.status] : 'Booking total'}</strong>
-          <b>{price(q.total)}</b>
+          <b>{price(q.total, q.currency)}</b>
         </div>
-        <small>
-          {state.settings.sampleRates ? 'Sample rates in use. ' : ''}Guest data is saved only in this
-          browser. Use a trusted device.
-        </small>
+        {state.settings.sampleRates && !q.currency && <small>Sample rates</small>}
+        {editing?.quote.currency && !q.currency && (
+          <small>This change replaces the original USD quote with current LKR rates.</small>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -333,7 +355,8 @@ export default function Calculator({
   )
   const preview = (patch: Partial<Stay>) => {
     try {
-      if (locked && sameStay({ ...s, ...patch }, editing)) return editing.quote.room
+      if (locked && !editing.quote.currency && sameStay({ ...s, ...patch }, editing))
+        return editing.quote.room
       return quote({ ...s, ...patch, extraBed: false, ages: s.ages.filter((a) => a !== -1) }, settings).room
     } catch {
       return null
@@ -389,7 +412,7 @@ export default function Calculator({
           <div className="room-bar">
             <div className="room-name" key={s.room} aria-live="polite">
               <div className="display-room">{s.room}</div>
-              <span>{q ? price(q.room) + ' / night' : '—'}</span>
+              <span>{q ? price(q.room, q.currency) + ' / night' : '—'}</span>
             </div>
             <div className="room-choices">
               {rooms.map((room, i) => {
@@ -508,8 +531,13 @@ export default function Calculator({
             <div className="bed-row">
               <strong>Extra bed</strong>
               <span>
-                + {price(locked && s.extraBed ? editing.quote.bed : settings.rates[s.room][s.plan].bed)} /
-                night
+                +{' '}
+                {price(
+                  locked && !editing.quote.currency && s.extraBed
+                    ? editing.quote.bed
+                    : settings.rates[s.room][s.plan].bed,
+                )}{' '}
+                / night
               </span>
               <button
                 aria-label="Extra bed"
@@ -520,7 +548,15 @@ export default function Calculator({
                 <span />
               </button>
             </div>
-            {editing && <small>{locked ? 'Original booking price' : 'Current rates applied'}</small>}
+            {editing && (
+              <small>
+                {locked
+                  ? q?.currency
+                    ? 'Original USD total kept. Stay changes use LKR.'
+                    : 'Original booking price'
+                  : 'Current LKR rates applied'}
+              </small>
+            )}
           </section>
           <section className="summary" aria-label="Quote summary">
             {error && (
@@ -550,7 +586,7 @@ export default function Calculator({
                   Total for {count(nights, 'night')} <ChevronUp />
                 </small>
                 <strong aria-live="polite">
-                  <span key={q?.total}>{q ? price(q.total) : '—'}</span>
+                  <span key={q?.total}>{q ? price(q.total, q.currency) : '—'}</span>
                 </strong>
               </button>
               {bookButton}
@@ -574,7 +610,7 @@ export default function Calculator({
             {!soldOut && (
               <div className="dialog-actions">
                 <CopyQuote text={text} notify={notify} />
-                <button className="btn" onClick={() => window.print()}>
+                <button className="btn" onClick={printQuote}>
                   Print
                 </button>
               </div>

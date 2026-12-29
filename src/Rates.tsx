@@ -1,6 +1,8 @@
+import { device, phoneStore, saveBackup } from './device'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   backup,
+  earlierBrowserData,
   parseBackup,
   plans,
   rooms,
@@ -291,23 +293,20 @@ function Backups({
   function download() {
     setError('')
     try {
-      const url = URL.createObjectURL(new Blob([backup(state)], { type: 'application/json' }))
-      const link = document.createElement('a')
-      link.download = `palmstay-${today()}.json`
-      link.href = url
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+      saveBackup(backup(state), `palmstay-${today()}.json`)
     } catch (e) {
       setError(errorText(e))
     }
   }
 
-  async function preview(f: File) {
+  async function preview(f: File | Promise<string | null>) {
     setError('')
     setBusy(true)
     try {
-      if (f.size > 32 * 1024 * 1024) throw new Error('Choose a backup of 32 MB or less.')
-      const json = await f.text()
+      if (f instanceof File && f.size > 32 * 1024 * 1024)
+        throw new Error('Choose a backup of 32 MB or less.')
+      const json = await (f instanceof File ? f.text() : f)
+      if (!json) throw new Error('No earlier copy found.')
       const next = parseBackup(json)
       setFile({ json, hotel: next.settings.hotel, count: next.bookings.length, revision: state.revision })
     } catch (e) {
@@ -337,10 +336,11 @@ function Backups({
       <h2>Data & backups</h2>
       <div className="rs-local">
         <div>
-          <strong>Stored in this browser</strong>
+          <strong>Stored in this {device ? 'app' : 'browser'}</strong>
           <p>
-            Clearing site data removes your bookings and rates. Download a backup before switching devices
-            or browsers.
+            {device
+              ? 'JSON and recovery copies stay on this phone. Export before uninstalling.'
+              : 'Clearing site data removes your bookings and rates. Download a backup before switching devices or browsers.'}
           </p>
         </div>
       </div>
@@ -351,6 +351,21 @@ function Backups({
       <button className="btn" disabled={disabled || busy} onClick={() => upload.current?.click()}>
         Restore backup
       </button>
+      {device && (
+        <details>
+          <summary>Recovery options</summary>
+          <button
+            className="btn"
+            disabled={disabled || busy}
+            onClick={() => preview(phoneStore.read(true))}
+          >
+            Previous save
+          </button>
+          <button className="btn" disabled={disabled || busy} onClick={() => preview(earlierBrowserData())}>
+            Original app data
+          </button>
+        </details>
+      )}
       <input
         ref={upload}
         hidden

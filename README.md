@@ -1,49 +1,27 @@
 # Palmstay
 
-Palmstay is an offline hotel front desk app for Android 9 or later. It quotes stays, tracks reservations and manages room availability. The native Android app supports LKR and USD. It uses Android views and does not require a browser, web server or internet connection.
+Palmstay 3 is a single-device hotel booking desk. Android and the browser edition share the React interface, rates and booking rules. The signed APK includes the app, room photos and fonts. It works offline from the first launch on Android 9 or later with a recent Android System WebView. The APK requests no network permission.
 
-## Upgrade from Android 1.0
+## Update an existing Android installation
 
-1. **Before installing version 2**, open version 1 and use **Settings → Download backup**. Store the JSON file somewhere private outside the app. Check that the file exists.
-2. Install the signed version 2 APK as an update. Keep version 1 installed until Android completes the update.
-3. Choose the file at first launch or use **Settings → Restore backup**. Check the property name and booking count before you replace the current data. Version 1 amounts import as LKR. Compare the saved totals with the original and retain the original export.
+1. Save a private JSON export outside the app first. In version 1 use **Settings → Download backup**. In version 2 use **Settings → Export backup**.
+2. Install the signed APK over the existing app. Keep the old app installed and its storage intact. If Android rejects the update, check the package and signing key before proceeding.
+3. Check the hotel name, room counts, rates and a few bookings. The app opens version 2's private JSON or SQLite recovery copies. If neither is present, it imports the original Android WebView's IndexedDB records when available. A separate browser profile requires a manual export.
+4. When both generations of data exist, the app uses version 2. Under **Settings → Recovery options → Original app data** you can review and restore version 1 records. Restoring replaces the current set and does not merge records. Save a separate export before switching.
 
-Version 2 cannot read version 1's browser storage directly. If you have already updated and have no backup, keep the app installed and preserve its data. Do not clear storage. Version 2 exports require version 2 or later.
+All new quotes use whole LKR. Existing version 2 USD reservations retain their original currency and cent amounts after a contact, room number or status edit. A change to the stay, occupancy, category, meal plan or extra bed uses current LKR rates. The review form flags the currency change. Version 3 omits the old USD rate table. Keep the version 2 export if you need those rates.
 
-## Currency and rates
+## Android storage and recovery
 
-Prices start with sample LKR values. Verify your prices in **Rate chart → Edit rates**. To set up USD, tap **USD** in the calculator. Enter the hotel's own LKR amount per USD for a one-time conversion or enter separate USD rates. Each item rounds to the nearest cent, with half cents rounded up. The two tables remain independent. There is no live exchange feed. **Settings → Edit** sets the default currency.
+The app writes a temporary file, syncs it and atomically replaces the private **files/palmstay.json**. A local SQLite database keeps the latest and previous snapshots. On startup the app tries those copies if the main file is missing or invalid. **Settings → Recovery options → Previous save** lets you review and roll back one saved change. Deleted records can persist in older copies.
 
-Bookings in both currencies use the same room inventory. Existing reservations retain the currency and exact quoted amounts when you edit contact details or change status. Changes to dates, occupancy, room, meal plan, extra bed or currency recalculate the stay using the current table.
+**Settings → Download backup** exports a plain-text JSON file. Keep regular exports somewhere private outside the phone. Clearing storage, uninstalling or losing the phone can remove all internal copies. **Restore backup** accepts versions 1, 2 and 3 and replaces the active records after confirmation. Use version 3 to restore a version 3 backup.
 
-## Local storage and recovery
+See [Android build and test instructions](android/README.md).
 
-The app saves a complete JSON file in app-private storage. It also keeps the latest and previous snapshots in private SQLite storage. If the main file goes missing or fails validation the app tries the local copies. Use **Settings → Recover previous save** to review the previous booking count and roll back one saved change. A previous copy may still contain a deleted booking.
+## Browser edition
 
-**Export backups regularly.** Both internal copies disappear if you clear data, uninstall the app or lose the phone. Use **Settings → Export backup** and store the JSON somewhere secure outside the app, preferably on another device. Manual restore replaces existing data. Exports include guest details in plain text. Protect the device with a screen lock. Do not store card or ID numbers. There is no cloud sync or separate app password.
-
-See [Android build and test instructions](android/README.md) for the source layout and verification steps.
-
-# Optional desktop browser edition
-
-The original browser app is separate. It supports LKR and stores data in the browser. Its version 1 exports can be imported into Android. The instructions below apply to this edition.
-
-## Starting from the GitHub source
-
-Install Node.js 24, then run `npm ci`, `npm run build` and `npm start`. Open **http://127.0.0.1:4321/**. The Git repository contains source and tests. Build outputs and signing keys stay outside version control.
-
-## Upgrading the browser app
-
-Export a backup under **Settings** before upgrading. Stop the old server, close any open Palmstay tabs and launch the new version at the same address in the same browser profile. The database format has not changed. If the browser still displays the original design, close all Palmstay tabs after the first visit so the new service worker can activate, then reopen the app.
-
-## Start the packaged app
-
-1. Install [Node.js 24](https://nodejs.org/) if needed. Extract the entire ZIP.
-2. Open a terminal in the extracted `palmstay` folder and run `node start.mjs`.
-3. Open **http://127.0.0.1:4321/** in a regular browser window. Use the same address and browser profile each time. Opening the HTML file directly will not work.
-4. Press Ctrl+C in the terminal to stop the server. Start it again with the same command. The app can also load offline in a supported browser after the first complete visit.
-
-The archive includes the built app and source code. Startup uses only Node's built-in modules. The local server accepts requests only on this computer. Other devices have separate storage.
+Install Node.js 24 and run `npm ci`, `npm run build` and `npm start`. Open **http://127.0.0.1:4321/** in a regular browser window. The production app caches its assets for offline use after a successful first load in a supported browser. Reopen the same URL and browser profile. Browser storage is separate from the APK. Back up before updating and keep the same address to retain records.
 
 ## Set up the hotel before quoting
 
@@ -51,19 +29,22 @@ The archive includes the built app and source code. Startup uses only Node's bui
 - Open **Rate chart → Edit rates**. Verify all 45 amounts and save. All initial prices are examples, including the double room with breakfast figures from the voice note. Photos illustrate categories.
 - **BB** includes breakfast. **HB** includes breakfast and dinner. **FB** includes breakfast, lunch and dinner.
 - Each reservation covers one room and one meal plan for 1–365 nights. Choose 1–3 adults and up to three children. At most three guests can be priced as adults. The room rate covers the billed adult count. Add one charge per paying child and one optional extra bed per night. Multiply the sum by the number of nights. Enter whole LKR rates inclusive of any required taxes and fees.
-- The calculator uses the device's calendar date. Set the front desk device to the hotel's local time zone.
+- Home uses the device's calendar date. Set the front desk device to the hotel's local time zone.
 
 ## Use the front desk
 
-Tap a room thumbnail, use the arrows or swipe the photo. The selected room and each meal plan show the nightly room price for the billed adults. Select the stay dates, guest counts, child ages and any extra bed. The total includes the child and bed charges for the whole stay. Tap the total to open the itemized breakdown. Copy or print the quote, or use **Create booking**. A guest name is required. The calculator resets after confirmation. Unsaved quotes are temporary.
+Tap a room thumbnail, use the arrows or swipe the photo. The selected room and each meal plan show the nightly room price for the billed adults. Select the stay dates, guest counts, child ages and any extra bed. The total includes the child and bed charges for the whole stay. Tap the total to open the itemized breakdown. Copy or print the quote, or use **Create booking**. A guest name is required. Home resets after confirmation. Unsaved quotes are temporary.
 
-In **Bookings**, search by name, phone, room or reference. Filter by status or date. Date filters include departures. Open a booking to edit, print, check in, check out, cancel or delete. Cancelled bookings can be reinstated if capacity permits. Checked-out and cancelled bookings release inventory. The departure date is available for another stay.
+In **Bookings**, the calendar marks nights with confirmed or checked-in guests. Each dot means at least one booking for the matching room type. A red date has no availability. The counts below the calendar show rooms free out of the total. The checkout day is free for a new stay.
 
-Rates are saved with the booking. Updating contact details or status keeps the booked total. Changing stay details uses current rates. Inventory is pooled by category. There are no individual room assignments, online payments or channel integrations.
+- Tap a day to see stays that night. Use the dropdown for arrivals, departures or a status. Tap a category to narrow the list. **All dates** clears the day and category.
+- **New booking** starts with the selected date and room type. For past dates the action changes to **Book today**.
+- Enter an optional room number on the guest form. Concurrent active stays cannot share a number, even across categories. Available counts are by category. Palmstay does not keep a directory of individual room numbers.
+- Search by guest name, phone, room number, category or reference. Open a card to edit, print, check guests in or out, cancel or delete. Cancelled and checked-out stays release inventory. Reinstatement checks availability again.
 
 ## Protect guest data
 
-Records stay in this browser's IndexedDB storage. Closing a tab preserves them. Clearing site data, using private browsing, losing the device or browser storage eviction can remove records. **Settings → Download backup** saves rates, bookings and settings in a JSON file. Save regular backups in a secure, private location. To move devices, use **Restore backup** and review the property and booking count. Restoring replaces all current data. Export the current records first.
+The browser edition stores records in IndexedDB. Closing a tab preserves them. Clearing site data, using private browsing, losing the device or browser storage eviction can remove records. **Settings → Download backup** saves rates, bookings and settings in a JSON file. Save regular backups in a secure, private location. To move devices, use **Restore backup** and review the property and booking count. Restoring replaces all current data. Export the current records first.
 
 Use a protected device and browser profile with disk encryption and a screen lock. The app has no user sign-in or application-level encryption. Other users of the same profile can see the records. Backup files are plain text. Never enter payment card details or identity documents. Keep the local address dedicated to Palmstay. Data does not sync between devices. Simultaneous writes from outdated tabs are rejected. Reload the stale tab before continuing.
 

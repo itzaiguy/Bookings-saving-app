@@ -10,7 +10,10 @@ export const statusNames = {
   'checked-out': 'Checked out',
   cancelled: 'Cancelled',
 }
-export const price = (n: number) => 'LKR ' + n.toLocaleString('en-US')
+export const price = (n: number, currency?: 'USD') =>
+  currency === 'USD'
+    ? 'USD ' + (n / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : 'LKR ' + n.toLocaleString('en-US')
 export const count = (n: number, thing: string) =>
   n + ' ' + (n === 1 ? thing : thing === 'child' ? 'children' : thing + 's')
 export const guests = (s: Stay) =>

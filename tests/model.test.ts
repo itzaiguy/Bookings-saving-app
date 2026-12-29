@@ -5,6 +5,10 @@ import { stripTypeScriptTypes } from 'node:module'
 import { chromium } from '@playwright/test'
 import {
   initialState,
+  monthOccupancy,
+  usePhoneStore,
+  load,
+  saveBooking,
   available,
   backup,
   parseBackup,
@@ -279,3 +283,74 @@ test(
     }
   },
 )
+
+test('calendar handles leap day, adjacent nights, cross-month bookings and released rooms', () => {
+  const first = entry('2028-01-31', '2028-02-02')
+  const second = entry('2028-02-02', '2028-02-03')
+  const deluxe = entry('2028-02-28', '2028-03-03')
+  deluxe.room = 'Deluxe'
+  const bookings: Booking[] = [
+    first,
+    second,
+    deluxe,
+    { ...first, status: 'cancelled' },
+    { ...first, status: 'checked-out' },
+  ]
+  const days = monthOccupancy(bookings, '2028-02-01', 29)
+  assert.deepEqual(days.slice(0, 3), [
+    [1, 0, 0],
+    [1, 0, 0],
+    [0, 0, 0],
+  ])
+  assert.deepEqual(days[28], [0, 1, 0])
+  assert.deepEqual(monthOccupancy(bookings, '2028-03-01', 31)[2], [0, 0, 0])
+  const longStay = entry('2028-01-01', '2028-12-01')
+  const busy = monthOccupancy(Array(10000).fill(longStay), '2028-08-01', 31)
+  assert.ok(busy.every((d) => d[0] === 10000))
+})
+
+test('room numbers must be unique during a stay, and v1/v2 imports retain quoted amounts', () => {
+  const first = { ...entry('2028-02-28', '2028-03-01'), roomNumber: 'A-12' }
+  const next = { ...entry('2028-02-29', '2028-03-03'), roomNumber: 'a-12' }
+  const state = initialState()
+  state.bookings = [first, next]
+  assert.throws(() => parseBackup(backup(state)), /booked/)
+  next.status = 'cancelled'
+  assert.equal(parseBackup(backup(state)).bookings[0].roomNumber, 'A-12')
+  const v2 = JSON.parse(backup(state))
+  v2.format = 'palmstay-v2'
+  v2.settings.currency = 'USD'
+  v2.settings.usdCents = v2.settings.rates
+  v2.bookings[0].currency = 'USD'
+  v2.bookings[0].createdAt = '2026-12-23T08:55:44.125849323Z'
+  const restored = parseBackup(backup(parseBackup(JSON.stringify(v2))))
+  assert.equal(restored.bookings[0].quote.currency, 'USD')
+  assert.equal(restored.bookings[0].quote.total, 38000)
+  assert.equal('usdCents' in restored.settings, false)
+  v2.format = 'palmstay-v1'
+  for (const b of v2.bookings) delete b.currency
+  assert.equal(parseBackup(JSON.stringify(v2)).bookings[0].quote.currency, undefined)
+})
+
+test('phone writes are acknowledged before publication and failed saves can be retried', async () => {
+  const state = initialState()
+  let stored = backup(state)
+  let full = true
+  usePhoneStore({
+    async read() {
+      return stored
+    },
+    async write(next) {
+      if (full) throw new Error('Full')
+      stored = next
+    },
+  })
+  const original = await load()
+  await assert.rejects(saveBooking(original, guest), /Full/)
+  assert.equal((await load()).bookings.length, 0)
+  assert.equal(parseBackup(stored).bookings.length, 0)
+  full = false
+  await saveBooking(original, guest)
+  assert.equal(parseBackup(stored).bookings.length, 1)
+  await assert.rejects(saveBooking(original, guest), /changed/)
+})

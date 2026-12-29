@@ -1,0 +1,265 @@
+.book-desk {
+  display: grid;
+  grid-template-columns: minmax(335px, 32%) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.booking-calendar {
+  padding: 18px;
+  min-width: 0;
+}
+.cal-top {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.cal-top h2 {
+  font-size: 19px;
+  margin-right: auto;
+  letter-spacing: -0.045em;
+}
+.cal-top button {
+  height: 36px;
+  min-width: 36px;
+  border-radius: 30px;
+  display: grid;
+  place-items: center;
+  background: var(--shade);
+}
+.cal-top .jump {
+  color: var(--blue);
+  font-size: 13px;
+  padding: 0 13px;
+  font-weight: 650;
+}
+.month-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  text-align: center;
+  margin-top: 14px;
+  animation: reveal-month 0.25s var(--ease);
+}
+@keyframes reveal-month {
+  from {
+    transform: translateY(4px);
+    opacity: 0.4;
+  }
+}
+.month-days > span {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 0;
+}
+.month-days button {
+  height: 43px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 14px;
+  background: #f3f6fa;
+  gap: 2px;
+}
+.month-days button.full {
+  background: #ffe8e8;
+  color: #a22e39;
+}
+.month-days button[aria-current] {
+  box-shadow: inset 0 0 0 1.5px var(--blue);
+  color: var(--blue);
+}
+.month-days button[aria-pressed='true'] {
+  color: white;
+  background: var(--blue);
+}
+.marks {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  align-items: center;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  display: inline-block;
+  border-radius: 50%;
+}
+.d0 {
+  background: #5851cc;
+}
+.d1 {
+  background: #009981;
+}
+.d2 {
+  background: #ef8a22;
+}
+[aria-pressed='true'] .marks .dot {
+  box-shadow: 0 0 0 1px white;
+}
+.cal-summary {
+  margin-top: 14px;
+  min-height: 34px;
+  font-size: 15px;
+}
+.cal-summary button {
+  height: 34px;
+  font-size: 13px;
+  color: var(--blue);
+  font-weight: 650;
+}
+.room-counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.16fr;
+  gap: 4px;
+  margin-top: 5px;
+}
+.room-counts button {
+  border-radius: 15px;
+  padding: 9px 0;
+  color: var(--muted);
+  font-size: 13px;
+  background: #f3f6fa;
+}
+.room-counts button[aria-pressed='true'] {
+  background: #e3efff;
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.room-counts span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  justify-content: center;
+}
+.room-counts strong {
+  font-size: 20px;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+.guest-fields {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 10px;
+}
+.guest-fields label,
+.booking-list .entry > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.booking-list .filters {
+  padding: 15px;
+  gap: 8px;
+}
+.booking-list .filters label {
+  min-width: 0;
+  flex: 1;
+}
+.booking-list .filters input,
+.booking-list .filters select {
+  border-radius: 24px;
+}
+@media (min-width: 931px) {
+  .booking-list .row {
+    grid-template-columns: 1.25fr 1fr 1fr 1fr 104px 16px;
+    gap: 10px;
+    font-size: 14px;
+    padding: 18px;
+  }
+}
+@media (min-width: 931px) and (min-height: 680px) {
+  .booking-calendar {
+    position: sticky;
+    top: 18px;
+  }
+}
+@media (max-width: 930px) {
+  .book-desk {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .booking-list .filters label {
+    flex: 1 1 106px;
+    width: auto;
+  }
+  .booking-list .filters select {
+    flex: 0 1 auto;
+    font-size: 14px;
+    padding: 0 8px;
+  }
+}
+@media (max-width: 680px) {
+  .booking-calendar {
+    padding: 15px;
+  }
+  .month-days {
+    margin-top: 8px;
+    gap: 4px;
+  }
+  .month-days button {
+    height: 41px;
+  }
+  .cal-summary {
+    margin-top: 8px;
+  }
+  .booking-list .filters {
+    padding: 12px;
+  }
+}
+@media (max-width: 385px) {
+  .booking-calendar {
+    padding: 12px;
+  }
+  .cal-top h2 {
+    font-size: 16px;
+  }
+  .cal-top {
+    gap: 4px;
+  }
+  .cal-top .jump {
+    padding: 0 9px;
+  }
+  .room-counts span {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .month-days button {
+    height: 38px;
+    border-radius: 12px;
+  }
+}
+@media (hover: hover) {
+  .booking-calendar button:hover {
+    box-shadow: inset 0 0 0 1px var(--blue);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .month-days {
+    animation: none;
+  }
+}
+@media print {
+  .book-desk {
+    display: none;
+  }
+}
+
+.booking-list .filters input {
+  font-size: 16px;
+}
+.booking-list .filters input::placeholder {
+  color: var(--muted);
+}
+.guest-fields label {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: space-between;
+  column-gap: 4px;
+  align-items: baseline;
+}
+@media (max-width: 370px) {
+  .guest-fields {
+    grid-template-columns: 1fr;
+  }
+}

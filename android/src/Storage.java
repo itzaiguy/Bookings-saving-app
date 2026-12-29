@@ -96,7 +96,13 @@ final class Storage {
     }
   }
 
+  boolean exists() {
+    return main.exists() || app.getDatabasePath(DB).exists();
+  }
+
   Hotel load() throws IOException {
+    warning = null;
+    recovered = false;
     if (main.exists()) {
       try (FileInputStream input = new FileInputStream(main)) {
         return Json.decode(Json.read(input));

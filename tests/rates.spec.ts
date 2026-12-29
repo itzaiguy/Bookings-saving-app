@@ -41,7 +41,7 @@ test('settings validate ages, support discarding changes and adjust availability
   await page.getByLabel('Superior room count', { exact: true }).fill('0')
   await button(page, 'Save settings').click()
   await expect(button(page, 'Download backup')).toBeEnabled()
-  await button(page, 'Calculator').click()
+  await button(page, 'Home').click()
   await expect(page.getByRole('alert')).toContainText('No Superior rooms')
   await button(page, 'Increase Children').click()
   await page.getByLabel('Child 1 age').selectOption('5')

@@ -544,3 +544,16 @@
     padding-inline: 10px;
   }
 }
+
+.rs-backups details {
+  margin-top: 16px;
+}
+.rs-backups summary {
+  cursor: pointer;
+  color: var(--blue);
+  padding: 8px 0;
+}
+.rs-backups details button {
+  width: 100%;
+  margin-top: 8px;
+}

@@ -44,11 +44,8 @@ final class Json {
             .put("inventory", inv)
             .put("freeUnder", s.freeUnder)
             .put("adultFrom", s.adultFrom)
-            .put("currency", CURRENCY[s.currency])
-            .put("sampleRates", s.sample[0])
-            .put("rates", table(s.rates[0]))
-            .put("sampleUSD", s.sample[1]);
-    if (s.hasUSD) config.put("usdCents", table(s.rates[1]));
+            .put("sampleRates", s.sample)
+            .put("rates", table(s.rates));
     JSONArray list = new JSONArray();
     for (Booking b : h.bookings) {
       Stay a = b.stay;
@@ -71,6 +68,7 @@ final class Json {
               .put("updatedAt", b.updated)
               .put("name", b.name)
               .put("phone", b.phone)
+              .put("roomNumber", b.roomNumber.isEmpty() ? null : b.roomNumber)
               .put("notes", b.notes)
               .put("status", STATUS[b.status])
               .put("currency", CURRENCY[a.currency])
@@ -119,11 +117,11 @@ final class Json {
     return (int) number(o.get(key), max);
   }
 
-  static void readRates(Settings s, int c, JSONObject rooms) throws JSONException {
+  static void readRates(Settings s, JSONObject rooms) throws JSONException {
     for (int r = 0; r < 3; r++)
       for (int p = 0; p < 3; p++) {
         JSONObject plan = rooms.getJSONObject(ROOMS[r]).getJSONObject(PLANS[p]);
-        for (int k = 0; k < 5; k++) s.rates[c][r][p][k] = integer(plan, KEYS[k], max(c));
+        for (int k = 0; k < 5; k++) s.rates[r][p][k] = integer(plan, KEYS[k], max(0));
       }
   }
 
@@ -137,7 +135,9 @@ final class Json {
       require(parser.nextClean() == 0, "Invalid backup.");
       String version = str(root, "format");
       boolean legacy = version.equals("palmstay-v1");
-      require(legacy || version.equals(FORMAT), "Unsupported backup version.");
+      require(
+          legacy || version.equals("palmstay-v2") || version.equals(FORMAT),
+          "Unsupported backup version.");
       JSONObject config = root.getJSONObject("settings");
       Hotel h = new Hotel();
       Settings s = h.settings;
@@ -146,16 +146,8 @@ final class Json {
       s.adultFrom = integer(config, "adultFrom", 18);
       for (int r = 0; r < 3; r++)
         s.inventory[r] = integer(config.getJSONObject("inventory"), ROOMS[r], 999);
-      s.sample[0] = flag(config, "sampleRates");
-      readRates(s, 0, config.getJSONObject("rates"));
-      if (!legacy) {
-        s.currency = index(CURRENCY, str(config, "currency"));
-        s.sample[1] = flag(config, "sampleUSD");
-        if (config.has("usdCents")) {
-          readRates(s, 1, config.getJSONObject("usdCents"));
-          s.hasUSD = true;
-        }
-      }
+      s.sample = flag(config, "sampleRates");
+      readRates(s, config.getJSONObject("rates"));
       s.check();
       Set<String> ids = new HashSet<>();
       JSONArray list = root.getJSONArray("bookings");
@@ -174,7 +166,7 @@ final class Json {
         b.status = index(STATUS, str(o, "status"));
         Stay a = new Stay(legacy ? 0 : index(CURRENCY, str(o, "currency")));
         b.stay = a;
-        require(a.currency == 0 || s.hasUSD, "Missing USD table.");
+        if (o.has("roomNumber")) b.roomNumber = field(str(o, "roomNumber"), 24, true);
         a.room = index(ROOMS, str(o, "room"));
         a.plan = index(PLANS, str(o, "plan"));
         a.in = LocalDate.parse(str(o, "checkIn"));

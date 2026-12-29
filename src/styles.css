@@ -834,29 +834,15 @@ dialog::backdrop {
 .booking-list {
   overflow: hidden;
 }
-.availability,
 .filters,
 .filters label {
   display: flex;
   align-items: center;
 }
-.availability,
 .filters {
   gap: 14px;
   padding: 22px var(--pad);
   flex-wrap: wrap;
-}
-.availability {
-  background: var(--shade);
-  gap: 30px;
-  color: var(--ink);
-}
-.availability span {
-  font-size: 14px;
-}
-.availability b {
-  color: var(--blue);
-  margin-left: 6px;
 }
 .filters label {
   flex: auto;
@@ -1112,11 +1098,6 @@ dialog[open]::backdrop {
   .entry > strong {
     grid-column: span 2;
   }
-  .availability {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
 }
 @media (max-width: 680px) {
   :root {
@@ -1336,23 +1317,6 @@ dialog[open]::backdrop {
   }
   dialog .total span {
     font-size: 26px;
-  }
-  .availability {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-  .availability span {
-    display: flex;
-    justify-content: space-between;
-  }
-  .filters select,
-  .filters input[type='date'] {
-    font-size: 14px;
-    padding-inline: 5px;
-    flex: auto;
-  }
-  .filters .btn {
-    padding: 8px;
   }
   .rs-top .btn,
   .page-heading .btn {

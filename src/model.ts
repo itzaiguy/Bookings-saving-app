@@ -31,6 +31,7 @@ export interface Stay {
   extraBed: boolean
 }
 export interface Quote {
+  currency?: 'USD' // Historical version 2 quotes only, stored as integer cents.
   nights: number
   adults: number
   freeChildren: number
@@ -42,6 +43,7 @@ export interface Quote {
   total: number
 }
 export interface BookingInput extends Stay {
+  roomNumber?: string
   name: string
   phone: string
   notes: string
@@ -201,6 +203,7 @@ function cleanBooking(input: BookingInput): BookingInput {
   validateStay(input)
   check(statuses.includes(input.status), 'Invalid booking status.')
   return {
+    ...(input.roomNumber ? { roomNumber: field(input.roomNumber, 'a room number', 24, true) } : {}),
     name: field(input.name, 'a guest name', 120, true),
     phone: field(input.phone, 'a phone number', 50),
     notes: field(input.notes, 'notes', 2000),
@@ -241,7 +244,17 @@ export function available(state: State, stay: DateRange & { room: Room }, exclud
   return state.settings.inventory[stay.room] - peak(state.bookings, stay.room, stay, excludeId)
 }
 
+function roomKey(b: BookingInput) {
+  return b.roomNumber?.trim().normalize('NFKC').toUpperCase()
+}
 function checkCapacity(settings: Settings, bookings: Booking[]) {
+  const end = new Map<string, string>()
+  for (const b of [...bookings].sort((a, b) => a.checkIn.localeCompare(b.checkIn))) {
+    const key = roomKey(b)
+    if (!key || b.status === 'checked-out' || b.status === 'cancelled') continue
+    check((end.get(key) ?? '') <= b.checkIn, 'Room ' + b.roomNumber + ' is booked for those dates.')
+    end.set(key, b.checkOut)
+  }
   for (const room of rooms) {
     const required = peak(bookings, room)
     check(
@@ -282,7 +295,7 @@ function connect(): Promise<IDBDatabase> {
 
 // Read and conditionally replace one complete snapshot in a single transaction.
 // The browser serializes overlapping readwrite transactions across tabs.
-async function transact(expected?: number, update?: (current: State) => State): Promise<State> {
+async function browserTransaction(expected?: number, update?: (current: State) => State): Promise<State> {
   const db = await connect()
   try {
     return await new Promise<State>((resolve, reject) => {
@@ -312,6 +325,56 @@ async function transact(expected?: number, update?: (current: State) => State): 
   }
 }
 
+// Android stores one validated snapshot on disk. Browser installations use IndexedDB.
+export interface PhoneStore {
+  read(previous: boolean): Promise<string | null>
+  write(data: string): Promise<void>
+}
+let phone: PhoneStore | undefined
+let currentPhone: State | undefined
+let writing = false
+export function usePhoneStore(store: PhoneStore) {
+  phone = store
+}
+export async function earlierBrowserData() {
+  const old = await browserTransaction()
+  return old.revision > 0 || old.bookings.length ? backup(old) : null
+}
+async function transact(expected?: number, update?: (current: State) => State): Promise<State> {
+  if (!phone) return browserTransaction(expected, update)
+  if (writing) throw new ConflictError()
+  writing = true
+  try {
+    if (!currentPhone) {
+      const data = await phone.read(false)
+      if (data !== null) currentPhone = parseBackup(data)
+      else {
+        const old = await browserTransaction()
+        const seed = backup(old)
+        await phone.write(seed)
+        currentPhone = parseBackup(seed)
+      }
+    }
+    if (!update) return currentPhone
+    if (expected !== currentPhone.revision) throw new ConflictError()
+    const next = {
+      ...update({ ...currentPhone, bookings: [...currentPhone.bookings] }),
+      revision: expected + 1,
+    }
+    await phone.write(backup(next))
+    currentPhone = next
+    return next
+  } finally {
+    writing = false
+  }
+}
+export async function recoverPhone(json: string) {
+  check(phone && !currentPhone && !writing, 'Recovery is unavailable.')
+  const parsed = parseBackup(json)
+  await phone.write(backup(parsed))
+  currentPhone = parsed
+  return parsed
+}
 export function load() {
   return transact()
 }
@@ -333,6 +396,19 @@ export async function saveBooking(state: State, input: BookingInput, id?: string
     check(id === undefined || previous, 'Booking was not found.')
     check(previous || bookings.length < maxBookings, 'Local limit of 10,000 bookings reached.')
     if (clean.status === 'confirmed' || clean.status === 'checked-in') {
+      const key = roomKey(clean)
+      if (key)
+        check(
+          !bookings.some(
+            (b) =>
+              b.id !== id &&
+              (b.status === 'confirmed' || b.status === 'checked-in') &&
+              b.checkIn < clean.checkOut &&
+              b.checkOut > clean.checkIn &&
+              roomKey(b) === key,
+          ),
+          'Room ' + clean.roomNumber + ' is booked for those dates.',
+        )
       check(available(current, clean, id) > 0, 'No rooms of this type are available for those dates.')
     }
     const now = new Date().toISOString()
@@ -359,16 +435,25 @@ export async function deleteBooking(state: State, id: string) {
 }
 
 const maxBytes = 32 * 1024 * 1024
-const format = 'palmstay-v1'
+const format = 'palmstay-v3'
 export function backup(state: State): string {
-  const json = JSON.stringify({ format, settings: state.settings, bookings: state.bookings })
+  const json = JSON.stringify({
+    format,
+    settings: state.settings,
+    bookings: state.bookings.map(({ quote: { currency, ...quote }, ...b }) => ({
+      ...b,
+      currency: currency ?? 'LKR',
+      quote,
+    })),
+  })
   check(new Blob([json]).size <= maxBytes, 'The local backup size limit of 32 MB was reached.')
   return json
 }
 
 // Historical rates may differ from the current settings. Check the recorded
 // line items, guest counts and arithmetic without repricing an existing sale.
-function cleanSnapshot(stay: Stay, q: Quote): Quote {
+function cleanSnapshot(stay: Stay, q: Quote, usd: boolean): Quote {
+  const maxRate = usd ? 100_000_000 : 10_000_000
   const error = 'Invalid saved price breakdown.'
   const nights = countNights(stay)
   const adults = integer(q?.adults, stay.adults, 3, 'Billed adults')
@@ -382,16 +467,27 @@ function cleanSnapshot(stay: Stay, q: Quote): Quote {
   const nightly = room + children + bed
   const total = nightly * nights
   check(q.nights === nights && q.nightly === nightly && q.total === total, error)
-  return { nights, adults, paidChildren, freeChildren, room, children, bed, nightly, total }
+  return {
+    ...(usd ? { currency: 'USD' as const } : {}),
+    nights,
+    adults,
+    paidChildren,
+    freeChildren,
+    room,
+    children,
+    bed,
+    nightly,
+    total,
+  }
 }
 
 function timestamp(value: string) {
   check(
     typeof value === 'string' &&
-      value.length === 24 &&
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(value) &&
       !value.startsWith('0000') &&
       Number.isFinite(Date.parse(value)) &&
-      new Date(value).toISOString() === value,
+      new Date(value).toISOString().slice(0, 19) === value.slice(0, 19),
     'Invalid booking timestamp.',
   )
   return value
@@ -409,12 +505,16 @@ export function parseBackup(json: string): State {
     throw new Error('Select a valid Palmstay JSON backup.')
   }
   check(
-    data?.format === format && Array.isArray(data.bookings) && data.bookings.length <= maxBookings,
+    ['palmstay-v1', 'palmstay-v2', format].includes(data?.format) &&
+      Array.isArray(data.bookings) &&
+      data.bookings.length <= maxBookings,
     'Unrecognized backup format or too many bookings.',
   )
   const settings = cleanSettings(data.settings)
   const ids = new Set<string>()
-  const bookings = data.bookings.map((booking: Booking) => {
+  const bookings = data.bookings.map((booking: Booking & { currency?: string }) => {
+    const currency = data.format === 'palmstay-v1' ? 'LKR' : booking?.currency
+    check(currency === 'LKR' || currency === 'USD', 'Invalid currency.')
     const id = booking?.id
     check(
       typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id) && !ids.has(id),
@@ -427,7 +527,7 @@ export function parseBackup(json: string): State {
       id,
       createdAt: timestamp(booking.createdAt),
       updatedAt: timestamp(booking.updatedAt),
-      quote: cleanSnapshot(input, booking.quote),
+      quote: cleanSnapshot(input, booking.quote, currency === 'USD'),
     }
   })
   checkCapacity(settings, bookings)
@@ -437,4 +537,21 @@ export function parseBackup(json: string): State {
 export async function restore(state: State, json: string) {
   const parsed = parseBackup(json)
   return transact(state.revision, () => parsed)
+}
+
+// Clipped difference arrays keep month navigation linear even for long stays.
+export function monthOccupancy(bookings: Booking[], first: string, days: number) {
+  const changes = rooms.map(() => new Int32Array(days + 1))
+  const start = Date.parse(first)
+  const offset = (day: string) => (Date.parse(day) - start) / 86400000
+  for (const b of bookings) {
+    if (b.status === 'cancelled' || b.status === 'checked-out' || b.checkOut <= first) continue
+    const from = Math.max(0, offset(b.checkIn))
+    if (from >= days) continue
+    const counts = changes[rooms.indexOf(b.room)]
+    counts[from]++
+    counts[Math.min(days, offset(b.checkOut))]--
+  }
+  for (const counts of changes) for (let i = 1; i < days; i++) counts[i] += counts[i - 1]
+  return Array.from({ length: days }, (_, i) => changes.map((counts) => counts[i]))
 }

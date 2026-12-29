@@ -1,7 +1,11 @@
+import { BookingCalendar } from './BookingCalendar'
+import { printQuote } from './device'
 import { useState } from 'react'
 import { ChevronRight, Search } from 'lucide-react'
 import {
   available,
+  type Room,
+  type Stay,
   deleteBooking,
   rooms,
   saveBooking,
@@ -10,12 +14,12 @@ import {
   type Status,
   type State,
 } from './model'
-import { Modal, newStay, price, shortDate, statusNames, today } from './common'
+import { advance, Modal, newStay, price, shortDate, statusNames, today } from './common'
 import { Breakdown, CopyQuote, quoteText } from './Calculator'
 
 type Props = {
   state: State
-  open: (b?: Booking) => void
+  open: (b?: Booking, preset?: Stay) => void
   update: (state: State) => void
   notify: (msg: string) => void
   focus?: string
@@ -28,19 +32,37 @@ export default function Bookings({ state, open, notify, update, focus }: Props) 
   const [search, query] = useState(''),
     [status, filter] = useState(''),
     [date, selectDate] = useState('')
+  const [month, showMonth] = useState(today().slice(0, 7) + '-01')
+  const [room, filterRoom] = useState<Room>()
+  function choose(day: string) {
+    if (day) showMonth(day.slice(0, 7) + '-01')
+    selectDate(day)
+    filterRoom(undefined)
+    filter('')
+    query('')
+    more(25)
+  }
   const [selected, select] = useState(focus)
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const [limit, more] = useState(25)
   const { bookings, settings } = state
   const booking = bookings.find((b) => b.id === selected)
-  const list = bookings.filter(
-    (b) =>
-      (!status || b.status === status) &&
-      (!date || (b.checkIn <= date && date <= b.checkOut)) &&
-      (!search ||
-        [b.name, b.phone, b.room, ref(b)].join(' ').toLowerCase().includes(search.trim().toLowerCase())),
-  )
+  const term = search.trim().toLowerCase()
+  const list = bookings.filter((b) => {
+    if (room && b.room !== room) return false
+    if (term && ![b.name, b.phone, b.room, b.roomNumber, ref(b)].join(' ').toLowerCase().includes(term))
+      return false
+    if (status === 'arrivals') return b.checkIn === date && b.status !== 'cancelled'
+    if (status === 'departures') return b.checkOut === date && b.status !== 'cancelled'
+    if (status && b.status !== status) return false
+    if (!date) return true
+    return (
+      b.checkIn <= date &&
+      date < b.checkOut &&
+      (status !== '' || b.status === 'confirmed' || b.status === 'checked-in')
+    )
+  })
   const close = () => {
     if (!busy) {
       select(undefined)
@@ -64,124 +86,113 @@ export default function Bookings({ state, open, notify, update, focus }: Props) 
       setBusy(false)
     }
   }
-  const stay = newStay()
+  function start() {
+    const checkIn = date > today() ? date : today()
+    const range = { checkIn, checkOut: advance(checkIn, 1) }
+    const category = room ?? rooms.find((r) => available(state, { ...range, room: r }) > 0) ?? rooms[0]
+    open(undefined, { ...newStay(), ...range, room: category })
+  }
   const active = booking && (booking.status === 'confirmed' || booking.status === 'checked-in')
   const text = booking ? quoteText(settings.hotel, booking, booking.quote) : ''
   return (
     <>
       <div className="spread page-heading">
         <h1>Bookings</h1>
-        <button className="btn primary" onClick={() => open()}>
-          New booking
+        <button className="btn primary" onClick={start}>
+          {date && date < today() ? 'Book today' : 'New booking'}
         </button>
       </div>
-      <div className="card booking-list">
-        <div className="availability">
-          <strong>Available tonight</strong>
-          {rooms.map((room) => (
-            <span key={room}>
-              {room}{' '}
-              <b>
-                {available(state, { ...stay, room })} / {settings.inventory[room]}
-              </b>
-            </span>
-          ))}
-        </div>
-        <div className="filters">
-          <label>
-            <Search />
-            <input
-              aria-label="Search bookings"
-              placeholder="Search guest, phone or reference"
-              type="search"
-              value={search}
-              onChange={(e) => query(e.target.value)}
-            />
-          </label>
-          <select aria-label="Filter by status" value={status} onChange={(e) => filter(e.target.value)}>
-            <option value="">All statuses</option>
-            {statuses.map((x) => (
-              <option key={x} value={x}>
-                {statusNames[x]}
-              </option>
-            ))}
-          </select>
-          <input
-            title="Stays including this date, including departures"
-            aria-label="Stay date"
-            type="date"
-            min="0001-01-01"
-            max="9999-12-31"
-            value={date}
-            onChange={(e) => selectDate(e.target.value)}
-          />
-          <button
-            className="btn"
-            onClick={() => {
-              selectDate(today())
-              filter('')
-              query('')
-            }}
-          >
-            Today
-          </button>
-          {(search || status || date) && (
-            <button
-              className="reset"
-              onClick={() => {
-                query('')
-                filter('')
-                selectDate('')
-              }}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-        {list.length > 0 ? (
-          <>
-            <div className="row header-row">
-              <span>Guest</span>
-              <span>Stay</span>
-              <span>Room</span>
-              <span>Total</span>
-              <span>Status</span>
-            </div>
-            {list.slice(0, limit).map((b) => (
-              <button className="row entry" key={b.id} onClick={() => select(b.id)}>
-                <span>
-                  <strong>{b.name}</strong>
-                  <small>#{ref(b)}</small>
-                </span>
-                <span>
-                  {shortDate(b.checkIn)}
-                  <small>to {shortDate(b.checkOut)}</small>
-                </span>
-                <span>
-                  {b.room}
-                  <small>{b.plan}</small>
-                </span>
-                <strong>{price(b.quote.total)}</strong>
-                <Badge status={b.status} />
-                <ChevronRight />
-              </button>
-            ))}
-            {limit < list.length && (
-              <button className="btn show-more" onClick={() => more(limit + 25)}>
-                Show more
+      <div className="book-desk">
+        <BookingCalendar
+          state={state}
+          date={date}
+          month={month}
+          room={room}
+          onDate={choose}
+          onRoom={filterRoom}
+          onMonth={choose}
+        />
+        <div className="card booking-list">
+          <div className="filters">
+            <label>
+              <Search />
+              <input
+                aria-label="Search bookings"
+                placeholder="Search"
+                type="search"
+                value={search}
+                onChange={(e) => query(e.target.value)}
+              />
+            </label>
+            <select aria-label="Filter by status" value={status} onChange={(e) => filter(e.target.value)}>
+              <option value="">{date ? 'Staying' : 'All statuses'}</option>
+              {date && (
+                <>
+                  <option value="arrivals">Arrivals</option>
+                  <option value="departures">Departures</option>
+                </>
+              )}
+              {statuses.map((x) => (
+                <option key={x} value={x}>
+                  {statusNames[x]}
+                </option>
+              ))}
+            </select>
+            {(search || status) && (
+              <button
+                className="reset"
+                onClick={() => {
+                  filter('')
+                  query('')
+                }}
+              >
+                Clear
               </button>
             )}
-          </>
-        ) : (
-          <div className="empty">
-            <h2>{bookings.length ? 'No matching bookings' : 'No bookings yet'}</h2>
-            <p>
-              {bookings.length
-                ? 'Try a different date, status or search.'
-                : 'Create a booking from the rate calculator.'}
-            </p>
           </div>
-        )}
+          {list.length > 0 ? (
+            <>
+              <div className="row header-row">
+                <span>Guest</span>
+                <span>Stay</span>
+                <span>Room</span>
+                <span>Total</span>
+                <span>Status</span>
+              </div>
+              {list.slice(0, limit).map((b) => (
+                <button className="row entry" key={b.id} onClick={() => select(b.id)}>
+                  <span>
+                    <strong>{b.name}</strong>
+                    <small>#{ref(b)}</small>
+                  </span>
+                  <span>
+                    {shortDate(b.checkIn)}
+                    <small>to {shortDate(b.checkOut)}</small>
+                  </span>
+                  <span>
+                    {b.room}
+                    <small>
+                      {b.roomNumber && '#' + b.roomNumber + ' · '}
+                      {b.plan}
+                    </small>
+                  </span>
+                  <strong>{price(b.quote.total, b.quote.currency)}</strong>
+                  <Badge status={b.status} />
+                  <ChevronRight />
+                </button>
+              ))}
+              {limit < list.length && (
+                <button className="btn show-more" onClick={() => more(limit + 25)}>
+                  Show more
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="empty">
+              <h2>{bookings.length ? 'No matching bookings' : 'No bookings yet'}</h2>
+            </div>
+          )}
+        </div>
       </div>
       {booking && (
         <>
@@ -226,7 +237,7 @@ export default function Bookings({ state, open, notify, update, focus }: Props) 
                 </button>
               )}
               <CopyQuote text={text} notify={notify} />
-              <button className="btn" onClick={() => window.print()}>
+              <button className="btn" onClick={printQuote}>
                 Print
               </button>
             </div>

@@ -15,42 +15,50 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34, manifest = Config.NONE)
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 public class DataTest {
+  static Booking guest(int n) {
+    Booking b = new Booking();
+    b.id = java.util.UUID.randomUUID().toString();
+    b.name = "Guest " + n;
+    b.roomNumber = "A-" + n;
+    b.phone = "";
+    b.notes = "";
+    b.created = b.updated = "2026-12-29T10:32:00.123456789Z";
+    b.stay = new Stay(0);
+    b.stay.in = b.stay.in.plusDays(n);
+    b.stay.out = b.stay.in.plusDays(1);
+    b.quote = new Quote();
+    b.quote.room = 19000;
+    b.quote.adults = 2;
+    b.quote.nights = 1;
+    return b;
+  }
+
+  static Hotel hotel() {
+    Hotel h = new Hotel();
+    h.bookings.add(guest(0));
+    return h;
+  }
+
   @Test
-  public void savedQuotesAndCurrencies() throws Exception {
-    Settings s = new Settings();
-    s.deriveUSD("300");
-    assertEquals(6333, s.rates[1][0][0][1]);
-    assertEquals(19000, s.rates[0][0][0][1]);
-    assertEquals(999, amount("9.99", 1));
-    assertThrows(IllegalArgumentException.class, () -> amount("9.999", 1));
-    assertThrows(IllegalArgumentException.class, () -> amount("0.5", 0));
-    assertThrows(IllegalArgumentException.class, () -> s.deriveUSD("0"));
-    Stay a = new Stay(1);
-    a.out = a.in.plusDays(3);
-    a.ages.add(4);
-    a.ages.add(5);
-    a.bed = true;
-    Hotel h = new Hotel().configure(s).book(null, a, "Ann", "", "");
-    assertEquals(23499, h.bookings.get(0).quote.total());
-    Settings next = s.copy();
-    next.rates[1][0][0][1] = 9900;
-    h = h.configure(next);
-    h = h.book(h.bookings.get(0), a, "Ann 2", "", "");
-    assertEquals(23499, h.bookings.get(0).quote.total());
-    a.currency = 0;
-    h = h.book(null, a, "Ben", "", "");
-    assertEquals(70500, h.bookings.get(0).quote.total());
-    assertEquals(3, h.available(0, a, null));
-    Hotel reloaded = Json.decode(Json.encode(h));
-    assertEquals(1, reloaded.bookings.get(1).stay.currency);
-    assertEquals(23499, reloaded.bookings.get(1).quote.total());
-    assertEquals(9900, reloaded.settings.rates[1][0][0][1]);
-    assertEquals(19000, reloaded.settings.rates[0][0][0][1]);
+  public void migrationFromV2() throws Exception {
+    JSONObject json = new JSONObject(new String(Json.encode(hotel()), "UTF-8"));
+    json.put("format", "palmstay-v2");
+    JSONObject b = json.getJSONArray("bookings").getJSONObject(0);
+    b.remove("roomNumber");
+    b.put("currency", "USD");
+    json.getJSONObject("settings").put("currency", "USD").put("sampleUSD", true);
+    Hotel h = Json.decode(json.toString().getBytes("UTF-8"));
+    assertEquals("", h.bookings.get(0).roomNumber);
+    h.bookings.get(0).roomNumber = "502";
+    Hotel next = Json.decode(Json.encode(h));
+    assertEquals("502", next.bookings.get(0).roomNumber);
+    assertEquals(1, next.bookings.get(0).stay.currency);
+    assertEquals(19000, next.bookings.get(0).quote.total());
   }
 
   @Test
   public void legacyAndTampering() throws Exception {
-    Hotel h = new Hotel().book(null, new Stay(0), "Guest", "", "");
+    Hotel h = hotel();
     JSONObject json = new JSONObject(new String(Json.encode(h), "UTF-8"));
     json.put("format", "palmstay-v1");
     JSONObject b = json.getJSONArray("bookings").getJSONObject(0);
@@ -64,28 +72,25 @@ public class DataTest {
 
   @Test
   public void availability() throws Exception {
-    Hotel h = new Hotel();
-    h.settings.inventory[0] = 1;
-    Stay a = new Stay(0);
-    Hotel full = h.book(null, a, "A", "", "");
-    assertThrows(IllegalArgumentException.class, () -> full.book(null, a, "B", "", ""));
-    a.in = a.out;
-    a.out = a.in.plusDays(1);
-    assertEquals(1, full.available(0, a, null));
-    Booking b = full.bookings.get(0);
-    assertEquals(1, full.replace(b, b.change(3)).available(0, b.stay, null));
-    Stay family = new Stay(0);
-    family.adults = 3;
-    family.ages.add(12);
-    assertThrows(IllegalArgumentException.class, () -> Hotel.price(h.settings, family));
+    Hotel h = hotel();
+    Booking next = guest(0);
+    next.roomNumber = "a-0";
+    h.bookings.add(next);
+    assertThrows(IOException.class, () -> Json.decode(Json.encode(h)));
+    next.status = 3;
+    Json.decode(Json.encode(h));
+    next.status = 0;
+    next.stay = guest(1).stay;
+    Json.decode(Json.encode(h));
   }
 
   @Test
   public void diskRecovery() throws Exception {
     Storage store = new Storage(RuntimeEnvironment.getApplication());
-    Hotel h = new Hotel().book(null, new Stay(0), "Guest", "", "");
+    Hotel h = hotel();
     store.save(h);
-    store.save(h.book(null, new Stay(0), "Guest 2", "", ""));
+    h.bookings.add(guest(1));
+    store.save(h);
     assertEquals(1, store.snapshot(1).bookings.size());
     assertEquals(2, store.load().bookings.size());
     Files.write(store.main.toPath(), new byte[] {1, 2, 3});
@@ -102,18 +107,15 @@ public class DataTest {
     Hotel h = new Hotel();
     String memo = String.join("", java.util.Collections.nCopies(1850, "x"));
     for (int i = 0; i < 84; i++) {
-      Stay s = new Stay(0);
-      s.in = s.in.plusDays(i);
-      s.out = s.out.plusDays(i);
-      h = h.book(null, s, "Record " + i, "", memo);
+      Booking b = guest(i);
+      b.notes = memo;
+      h.bookings.add(b);
     }
     assertTrue(Json.encode(h).length > 131072);
     disk.save(h);
     assertEquals(84, disk.snapshot(0).bookings.size());
-    Hotel finalHotel = h;
-    Settings s = h.settings.copy();
-    s.inventory[0] = 0;
-    assertThrows(IllegalArgumentException.class, () -> finalHotel.configure(s));
+    h.settings.inventory[0] = 0;
+    assertThrows(IOException.class, () -> Json.decode(Json.encode(h)));
     assertEquals(5, disk.load().settings.inventory[0]);
   }
 }

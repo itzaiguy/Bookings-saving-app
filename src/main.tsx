@@ -1,8 +1,11 @@
+import { device, phoneStore } from './device'
 import { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Settings as Gear, Check } from 'lucide-react'
 import {
   load,
+  usePhoneStore,
+  recoverPhone,
   restore,
   saveSettings,
   type Booking,
@@ -17,13 +20,15 @@ import Calculator from './Calculator'
 import Bookings from './Bookings'
 import { RateChart, Settings } from './Rates'
 import './styles.css'
+import './calendar.css'
 
-const nav = ['Calculator', 'Bookings', 'Rate chart', 'Settings'] as const
+if (device) usePhoneStore(phoneStore)
+const nav = ['Home', 'Bookings', 'Rate chart', 'Settings'] as const
 type Page = (typeof nav)[number]
 function App() {
   const [state, setState] = useState<State>(),
     [failure, fail] = useState('')
-  const [page, change] = useState<Page>('Calculator'),
+  const [page, change] = useState<Page>('Home'),
     [dirty, setDirty] = useState(false)
   const [stay, setStay] = useState<Stay>(newStay),
     [editing, edit] = useState<Booking>(),
@@ -75,6 +80,28 @@ function App() {
         <button className="btn" onClick={() => location.reload()}>
           Retry
         </button>
+        {device && (
+          <label className="btn">
+            Restore backup
+            <input
+              hidden
+              type="file"
+              accept=".json,application/json"
+              onChange={async (e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (!f || !confirm('Replace local data with this backup?')) return
+                try {
+                  if (f.size > 32 * 1024 * 1024) throw new Error('Select a backup up to 32 MB.')
+                  setState(await recoverPhone(await f.text()))
+                  fail('')
+                } catch (error) {
+                  fail((error as Error).message)
+                }
+              }}
+            />
+          </label>
+        )}
       </main>
     )
   if (!state) return <main>Opening Palmstay…</main>
@@ -89,17 +116,17 @@ function App() {
     setDirty(false)
     change(next)
   }
-  function open(b?: Booking) {
+  function open(b?: Booking, preset?: Stay) {
     edit(b)
-    setStay(b ?? newStay())
-    change('Calculator')
+    setStay(b ?? preset ?? newStay())
+    change('Home')
   }
   const props = {
     state,
     setDirty,
     onQuote: (room: Room, plan: Plan, adults = 2) => {
       setStay({ ...newStay(), room, plan, adults })
-      change('Calculator')
+      change('Home')
     },
     onSave: async (s: Hotel) => {
       set(await saveSettings(state, s))
@@ -115,7 +142,7 @@ function App() {
     <>
       <header className="top">
         <div className="top-inner">
-          <button className="brand" onClick={() => go('Calculator')} aria-label="Palmstay home">
+          <button className="brand" onClick={() => go('Home')} aria-label="Palmstay home">
             Palmstay
           </button>
           <nav aria-label="Main">
@@ -138,14 +165,14 @@ function App() {
           </div>
         </div>
       </header>
-      <main key={page} className={page === 'Calculator' ? 'calculator-page' : 'inner-page'}>
+      <main key={page} className={page === 'Home' ? 'calculator-page' : 'inner-page'}>
         {latest > state.revision && (
           <div role="alert" className="stale">
             Bookings or rates changed in another tab.{' '}
             <button onClick={() => location.reload()}>Reload to get the latest data</button>
           </div>
         )}
-        {page === 'Calculator' ? (
+        {page === 'Home' ? (
           <Calculator
             state={state}
             stay={stay}
@@ -183,5 +210,5 @@ function App() {
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)
-if (import.meta.env.PROD && 'serviceWorker' in navigator)
+if (!device && import.meta.env.PROD && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js').catch(() => console.warn('Offline cache unavailable'))
