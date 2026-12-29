@@ -4,3 +4,12 @@ test-results/
 playwright-report/
 *.log
 .env*
+android/build/
+*.apk
+*.idsig
+*.keystore
+*.p12
+*.jks
+*.pem
+*.key
+local.properties

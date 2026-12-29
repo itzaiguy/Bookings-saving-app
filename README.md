@@ -2,7 +2,17 @@
 
 A local front desk app for quoting stays and managing hotel reservations in Sri Lankan rupees.
 
-## Upgrading from an earlier build
+## Android
+
+Install the signed Palmstay APK on Android 9 or later with an up-to-date Android System WebView. The app runs offline and requests no Android permissions. Bookings live in the app's private WebView storage. Clearing app data or uninstalling the app removes them.
+
+Use **Settings → Download backup** to save a private JSON copy through the system file picker. Use **Restore backup** to import a file from another installation or the browser version. Restoring replaces the current records. Keep the same package name and signing key for in-place updates. See [Android builds and verification](android/README.md) for developer instructions.
+
+## Starting from the GitHub source
+
+Install Node.js 24, then run `npm ci`, `npm run build` and `npm start`. Open **http://127.0.0.1:4321/**. The Git repository contains source and tests. Build outputs and signing keys stay outside version control.
+
+## Upgrading the browser app
 
 Export a backup under **Settings** before upgrading. Stop the old server, close any open Palmstay tabs and launch the new version at the same address in the same browser profile. The database format has not changed. If the browser still displays the original design, close all Palmstay tabs after the first visit so the new service worker can activate, then reopen the app.
 

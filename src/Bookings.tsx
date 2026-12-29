@@ -1,3 +1,4 @@
+import { printQuote } from './device'
 import { useState } from 'react'
 import { ChevronRight, Search } from 'lucide-react'
 import {
@@ -226,7 +227,7 @@ export default function Bookings({ state, open, notify, update, focus }: Props) 
                 </button>
               )}
               <CopyQuote text={text} notify={notify} />
-              <button className="btn" onClick={() => window.print()}>
+              <button className="btn" onClick={printQuote}>
                 Print
               </button>
             </div>
